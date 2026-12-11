@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ดาชบอร์ดการใช้น้ำมันรถขนส่ง สาขาพระราม 3</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+:root{
+  --bg:#fbfaf8; --panel:#ffffff; --line:#e4e0d8; --fg:#232220; --muted:#6f6a62;
+  --c1:#3f6f52; --c2:#9a6b3f; --bad:#b4442f; --ok:#3f6f52;
+  --grid:#eeeae2; --axis:#cfc9bf; --ref:#8d867b; --dot:#b8b1a6;
+  --radius:10px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#1b1a18; --panel:#232220; --line:#35332f; --fg:#eceae6; --muted:#9d978d;
+    --c1:#7fb394; --c2:#d2a06a; --bad:#e2735c; --ok:#7fb394;
+    --grid:#2c2a27; --axis:#45423d; --ref:#8d867b; --dot:#5c574f;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);
+  font-family:system-ui,-apple-system,"Segoe UI","Noto Sans Thai",sans-serif;
+  font-size:15px;line-height:1.6;-webkit-text-size-adjust:100%}
+.wrap{max-width:1060px;margin:0 auto;padding:24px 18px 64px}
+h1{font-size:1.4rem;font-weight:600;margin:0 0 4px}
+h2{font-size:1.05rem;font-weight:600;margin:0 0 4px}
+.sub{color:var(--muted);font-size:.85rem;margin:0 0 20px}
+.sub a{color:inherit}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin:0 0 8px}
+.f{display:flex;flex-direction:column;gap:4px;font-size:.78rem;color:var(--muted)}
+select,button{font-family:inherit;font-size:.9rem;color:var(--fg);background:var(--panel);
+  border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px}
+button{cursor:pointer}
+button:hover{border-color:var(--muted)}
+.active{font-size:.8rem;color:var(--muted);margin:0 0 22px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:12px;margin-bottom:30px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 15px;min-width:0}
+.k{font-size:.74rem;color:var(--muted);margin-bottom:3px}
+.v{font-size:1.5rem;font-variant-numeric:tabular-nums;line-height:1.2;word-break:break-word}
+.s{font-size:.74rem;color:var(--muted);margin-top:3px}
+.bad{color:var(--bad)}
+section{margin-bottom:34px}
+.note{font-size:.78rem;color:var(--muted);margin:0 0 12px}
+.chart{position:relative;min-height:60px}
+.chart svg{display:block;width:100%;height:auto}
+.tick text{fill:var(--muted);font-size:10px}
+.domain{display:none}
+.tick line{stroke:var(--axis)}
+.tip{position:absolute;pointer-events:none;opacity:0;transform:translate(-50%,-118%);
+  background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 9px;
+  font-size:.76rem;white-space:nowrap;z-index:9;box-shadow:0 4px 14px rgba(0,0,0,.14)}
+.leg{display:flex;flex-wrap:wrap;gap:14px;font-size:.78rem;color:var(--muted);margin-bottom:8px}
+.leg span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:10px;height:10px;border-radius:2px;display:inline-block}
+.sub-h{font-size:.82rem;font-weight:600;margin:0 0 2px}
+.sub-box{margin-bottom:18px}
+.twrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:.8rem;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--line);padding:7px 9px;text-align:right;white-space:nowrap}
+th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+th{color:var(--muted);font-weight:600}
+details{font-size:.8rem;color:var(--muted)}
+summary{cursor:pointer;padding:4px 0}
+#err{display:none;background:var(--panel);border:1px solid var(--bad);border-left-width:4px;
+  border-radius:var(--radius);padding:14px 16px;margin-bottom:22px;font-size:.85rem}
+#err h2{color:var(--bad);font-size:.95rem}
+#err code{background:var(--bg);padding:1px 5px;border-radius:4px;font-size:.8rem;word-break:break-all}
+#err ol{margin:8px 0 0;padding-left:20px}
+#loading{color:var(--muted);font-size:.85rem;padding:30px 0}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>การใช้น้ำมันรถขนส่ง สาขาพระราม 3</h1>
+<p class="sub">อ่านจาก Google Sheet ทุกครั้งที่เปิดหน้า · ข้อมูล ณ <span id="asof">—</span>
+  <button id="reload" style="padding:3px 8px;font-size:.78rem;margin-left:8px">ดึงข้อมูลใหม่</button></p>
+
+<div id="err">
+  <h2>ดึงข้อมูลจากชีตไม่ได้</h2>
+  <p id="err-msg"></p>
+  <p>เช็กตามนี้ทีละข้อ</p>
+  <ol>
+    <li>เปิดชีต กด <strong>แชร์</strong> แล้วตั้ง <strong>ทุกคนที่มีลิงก์ = ผู้อ่าน</strong> ถ้ายังเป็นจำกัดสิทธิ์ หน้านี้อ่านไม่ได้</li>
+    <li>เช็กว่า <code id="err-id"></code> เป็นรหัสชีตที่ถูกต้อง</li>
+    <li>เช็กว่าในชีตมีแท็บชื่อ <strong>Options</strong> และมีแท็บชื่อตรงกับทะเบียนรถทุกคันที่อยู่ใน Options</li>
+  </ol>
+</div>
+
+<div id="loading">กำลังดึงข้อมูลจากชีต…</div>
+
+<div id="app" class="hide">
+
+  <div class="bar">
+    <label class="f">ปี <select id="f-year"></select></label>
+    <label class="f">เดือน <select id="f-month">
+      <option value="">ทุกเดือน</option>
+      <option value="01">ม.ค.</option><option value="02">ก.พ.</option><option value="03">มี.ค.</option>
+      <option value="04">เม.ย.</option><option value="05">พ.ค.</option><option value="06">มิ.ย.</option>
+      <option value="07">ก.ค.</option><option value="08">ส.ค.</option><option value="09">ก.ย.</option>
+      <option value="10">ต.ค.</option><option value="11">พ.ย.</option><option value="12">ธ.ค.</option>
+    </select></label>
+    <label class="f">ทะเบียนรถ <select id="f-plate"></select></label>
+    <button id="f-clear">ล้างตัวกรอง</button>
+  </div>
+  <p class="active" id="f-active"></p>
+
+  <div class="cards">
+    <div class="card"><div class="k">ค่าน้ำมันรวม</div><div class="v" id="c-total">—</div><div class="s" id="c-total-s"></div></div>
+    <div class="card"><div class="k">บิลที่เรทต่ำกว่ากำหนด</div><div class="v" id="c-low">—</div><div class="s" id="c-low-s"></div></div>
+    <div class="card"><div class="k">ราคาน้ำมันต่อลิตร</div><div class="v" id="c-price">—</div><div class="s">เฉลี่ยที่เติมจริง ถ่วงน้ำหนักด้วยลิตร</div></div>
+    <div class="card"><div class="k">ระยะทางรวม</div><div class="v" id="c-km">—</div><div class="s" id="c-km-s"></div></div>
+  </div>
+
+  <section>
+    <h2>อัตราสิ้นเปลืองเทียบเรทที่กำหนด</h2>
+    <p class="note">เส้นประคือเรทที่กำหนดของคันนั้น จุดสีแดงคือบิลที่ส่วนต่างถึง -0.30 หรือต่ำกว่า ซึ่งตามกติกาในชีตถือว่าเรทต่ำและต้องหักเงินค่าตำแหน่ง</p>
+    <div id="ch-rate"></div>
+  </section>
+
+  <section>
+    <h2>ค่าน้ำมันรายเดือน</h2>
+    <p class="note">มากสุด 24 เดือนล่าสุดของช่วงที่กรอง แยกสีตามคัน เดือนสุดท้ายอาจยังไม่ครบเดือน</p>
+    <div class="leg" id="leg"></div>
+    <div class="chart" id="ch-month"></div>
+  </section>
+
+  <section>
+    <h2>ราคาน้ำมันต่อลิตรที่เติมจริง</h2>
+    <p class="note">จุดหนึ่งจุดคือหนึ่งบิล คิดจากจำนวนเงินหารจำนวนลิตร เส้นคือค่าเฉลี่ยรายเดือนถ่วงน้ำหนักด้วยลิตร</p>
+    <div class="chart" id="ch-price"></div>
+  </section>
+
+  <section>
+    <h2>สรุปรายคัน</h2>
+    <div class="twrap"><table id="t-trucks"></table></div>
+  </section>
+
+  <section>
+    <h2>บิลที่เรทต่ำกว่ากำหนด ล่าสุด 20 รายการ</h2>
+    <p class="note">เรียงจากใหม่ไปเก่า ใช้เลขที่บิลตามหาต้นฉบับในชีตได้</p>
+    <div class="twrap"><table id="t-low"></table></div>
+  </section>
+
+  <details>
+    <summary>วิธีคิดตัวเลข และข้อควรระวัง</summary>
+    <p>ตัวกรองด้านบนมีผลกับทุกตัวเลขและทุกกราฟ ยกเว้นรายการตัวเลือกในตัวกรองเอง ซึ่งแสดงทุกปีและทุกคันที่มีในชีตเสมอ</p>
+    <p>ระยะทาง กม./ลิตร และส่วนต่าง เป็นค่าที่สูตรในชีตคำนวณไว้แล้ว หน้านี้อ่านมาใช้ตรง ๆ ไม่ได้คิดใหม่ จึงตรงกับที่เห็นในชีต</p>
+    <p>กม./ลิตร รวมของแต่ละคันในตารางสรุป คือระยะทางรวมหารลิตรรวมของบิลที่มีระยะทาง ไม่ใช่ค่าเฉลี่ยของ กม./ลิตร รายบิล</p>
+    <p>เมื่อกรองปีหรือเดือน บิลแรกในช่วงที่กรองยังใช้ระยะทางที่คิดจากเลขไมล์ของบิลก่อนหน้า ซึ่งอาจอยู่นอกช่วงที่กรอง ตัวเลขจึงถูกต้องตามจริง ไม่ได้ถูกตัดทอนตามช่วง</p>
+    <p>บิลแรกสุดของแต่ละคันไม่มีระยะทาง เพราะไม่มีเลขไมล์ครั้งก่อนให้ลบ ถ้าในชีตมีตัวเลขอยู่ หน้านี้ตัดออกให้ เพราะเป็นค่าที่สูตรคิดจากช่องว่าง</p>
+    <p>เพิ่มรถคันใหม่ไม่ต้องแก้หน้านี้ ใส่ทะเบียนกับเรทในแท็บ Options แล้วสร้างแท็บใหม่ชื่อตรงกับทะเบียน หน้านี้จะดึงมาเอง</p>
+  </details>
+
+</div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────
+// ตั้งค่า: เปลี่ยนรหัสชีตได้ที่บรรทัดนี้บรรทัดเดียว
+const SHEET_ID = '1WGkHtn7zMPDiZlU5Y0Muwh4fLDunPRHi-sw7ARyJMws';
+const LOW = -0.30;            // ส่วนต่างที่ถือว่าเรทต่ำ ตามกติกาในชีต
+const SKIP_TABS = ['Options', 'README'];
+// ─────────────────────────────────────────────────────────────
+
+const TH = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+const COL = {
+  plate: 'ทะเบียนรถ', date: 'วันที่เติมน้ำมัน', bill: 'เลขที่บิล', odo: 'เลขไมล์',
+  amount: 'จำนวนเงิน', liters: 'จำนวนลิตร', dist: 'ระยะทาง', kmpl: 'กม./ลิตร',
+  target: 'กม./ลิตร ที่กำหนด', diff: 'ส่วนต่าง'
+};
+
+const $ = (id) => document.getElementById(id);
+const num = (v) => {
+  const s = String(v == null ? '' : v).replace(/,/g, '').trim();
+  if (s === '' || s.startsWith('#')) return null;
+  const n = parseFloat(s);
+  return Number.isFinite(n) ? n : null;
+};
+const iso = (v) => {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);          // m/d/yyyy
+  if (m) return m[3] + '-' + String(m[1]).padStart(2,'0') + '-' + String(m[2]).padStart(2,'0');
+  const d = new Date(s);
+  return isNaN(d) ? '' : d.toISOString().slice(0, 10);
+};
+const baht = (v) => v == null ? '—' : '฿' + d3.format(',.0f')(v);
+const f0 = (v) => v == null ? '—' : d3.format(',.0f')(v);
+const f1 = (v) => v == null ? '—' : d3.format(',.1f')(v);
+const f2 = (v) => v == null ? '—' : d3.format(',.2f')(v);
+const sign = (v) => v == null ? '—' : (v > 0 ? '+' : '') + d3.format(',.2f')(v);
+const mLabel = (k) => k.length < 7 ? k : TH[+k.slice(5,7)-1] + ' ' + k.slice(2,4);
+const mFull  = (k) => k.length < 7 ? k : TH[+k.slice(5,7)-1] + ' ' + k.slice(0,4);
+const dLabel = (k) => k.length < 10 ? k : (+k.slice(8,10)) + ' ' + TH[+k.slice(5,7)-1] + ' ' + k.slice(0,4);
+
+const gviz = (tab) =>
+  `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tab)}&cachebust=${Date.now()}`;
+
+async function tab(name) {
+  const res = await fetch(gviz(name));
+  if (!res.ok) throw new Error(`แท็บ "${name}" ตอบกลับ HTTP ${res.status}`);
+  const text = await res.text();
+  if (/^\s*</.test(text)) throw new Error(`แท็บ "${name}" ส่งหน้าเว็บกลับมาแทนข้อมูล ซึ่งมักหมายถึงชีตยังไม่ได้แชร์แบบทุกคนที่มีลิงก์อ่านได้`);
+  return d3.csvParse(text);
+}
+
+let RAW = [], TRUCKS = [];
+const P = { year: '', month: '', plate: '' };
+
+async function load() {
+  $('loading').classList.remove('hide');
+  $('app').classList.add('hide');
+  $('err').style.display = 'none';
+  try {
+    const opt = await tab('Options');
+    const plateKey = opt.columns.find((c) => c.trim() === COL.plate) || opt.columns[0];
+    const rateKey  = opt.columns.find((c) => c.indexOf('เรท') >= 0) || opt.columns[1];
+    const nameKey  = opt.columns.find((c) => c.indexOf('ชื่อ') >= 0) || opt.columns[2];
+
+    TRUCKS = opt.map((r) => ({
+      plate: String(r[plateKey] || '').trim(),
+      target: num(r[rateKey]),
+      name: String((nameKey && r[nameKey]) || '').trim()
+    })).filter((t) => t.plate && t.target != null && SKIP_TABS.indexOf(t.plate) < 0);
+
+    if (!TRUCKS.length) throw new Error('อ่านแท็บ Options ได้ แต่ไม่พบแถวที่มีทั้งทะเบียนรถและเรทที่กำหนด');
+
+    const sets = await Promise.all(TRUCKS.map((t) => tab(t.plate)));
+    RAW = [];
+    sets.forEach((rows, i) => {
+      const t = TRUCKS[i];
+      const clean = rows.map((r) => ({
+        plate: t.plate,
+        date: iso(r[COL.date]),
+        bill: String(r[COL.bill] == null ? '' : r[COL.bill]).trim(),
+        odo: num(r[COL.odo]),
+        amount: num(r[COL.amount]),
+        liters: num(r[COL.liters]),
+        dist: num(r[COL.dist]),
+        kmpl: num(r[COL.kmpl]),
+        diff: num(r[COL.diff]),
+        target: num(r[COL.target]) != null ? num(r[COL.target]) : t.target
+      })).filter((r) => r.date);
+      // บิลแรกสุดของแต่ละคันไม่มีเลขไมล์ครั้งก่อนให้ลบ ค่าที่สูตรคิดไว้จึงเป็นค่าผี
+      if (clean.length) { clean[0].dist = null; clean[0].kmpl = null; clean[0].diff = null; }
+      RAW = RAW.concat(clean);
+    });
+
+    $('asof').textContent = new Date().toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
+    initFilters();
+    $('loading').classList.add('hide');
+    $('app').classList.remove('hide');
+    render();
+  } catch (e) {
+    $('loading').classList.add('hide');
+    $('err-msg').textContent = e.message || String(e);
+    $('err-id').textContent = SHEET_ID;
+    $('err').style.display = 'block';
+  }
+}
+
+function initFilters() {
+  const years = Array.from(new Set(RAW.map((r) => r.date.slice(0, 4)))).sort();
+  $('f-year').replaceChildren(new Option('ทุกปี', ''), ...years.map((y) => new Option(y, y)));
+  $('f-plate').replaceChildren(new Option('ทุกคัน', ''), ...TRUCKS.map((t) => new Option(t.plate, t.plate)));
+  $('f-year').value = P.year; $('f-month').value = P.month; $('f-plate').value = P.plate;
+  $('f-year').onchange  = () => { P.year  = $('f-year').value;  render(); };
+  $('f-month').onchange = () => { P.month = $('f-month').value; render(); };
+  $('f-plate').onchange = () => { P.plate = $('f-plate').value; render(); };
+  $('f-clear').onclick  = () => {
+    P.year = P.month = P.plate = '';
+    $('f-year').value = ''; $('f-month').value = ''; $('f-plate').value = '';
+    render();
+  };
+}
+
+const filtered = () => RAW.filter((r) =>
+  (!P.year  || r.date.slice(0,4) === P.year) &&
+  (!P.month || r.date.slice(5,7) === P.month) &&
+  (!P.plate || r.plate === P.plate));
+
+function colorOf(plate) {
+  const i = TRUCKS.findIndex((t) => t.plate === plate);
+  const pal = ['var(--c1)', 'var(--c2)', '#6b7f9a', '#8a6b8f', '#9a8f3f', '#4f8a8b'];
+  return pal[(i < 0 ? 0 : i) % pal.length];
+}
+
+function tipFor(box) {
+  const t = document.createElement('div');
+  t.className = 'tip'; box.appendChild(t);
+  return {
+    show(x, y, text) { t.textContent = text; t.style.left = x + 'px'; t.style.top = y + 'px'; t.style.opacity = 1; },
+    hide() { t.style.opacity = 0; }
+  };
+}
+
+function render() {
+  const rows = filtered();
+
+  const bits = [];
+  if (P.year) bits.push('ปี ' + P.year);
+  if (P.month) bits.push('เดือน ' + TH[+P.month - 1]);
+  if (P.plate) bits.push('ทะเบียน ' + P.plate);
+  $('f-active').textContent = bits.length ? 'กรองอยู่: ' + bits.join(' · ') : 'ไม่ได้กรอง กำลังแสดงทุกปี ทุกเดือน ทุกคัน';
+
+  // ── การ์ด
+  const amount = d3.sum(rows, (r) => r.amount || 0);
+  const liters = d3.sum(rows, (r) => r.liters || 0);
+  const withDist = rows.filter((r) => r.dist != null && r.dist > 0);
+  const km = d3.sum(withDist, (r) => r.dist);
+  const haveDiff = rows.filter((r) => r.diff != null);
+  const low = haveDiff.filter((r) => r.diff <= LOW);
+  const months = Array.from(new Set(rows.map((r) => r.date.slice(0, 7)))).sort();
+
+  $('c-total').textContent = rows.length ? baht(amount) : '—';
+  $('c-total-s').textContent = rows.length
+    ? f0(rows.length) + ' บิล · ' + (months.length ? (mFull(months[0]) + (months.length > 1 ? ' – ' + mFull(months[months.length-1]) : '')) : '')
+    : 'ไม่มีบิลในช่วงที่กรอง';
+  $('c-low').textContent = haveDiff.length ? f0(low.length) : '—';
+  $('c-low-s').textContent = haveDiff.length
+    ? 'ส่วนต่าง -0.30 หรือต่ำกว่า · ' + Math.round(low.length / haveDiff.length * 100) + '% ของ ' + haveDiff.length + ' บิลที่คิดเรทได้'
+    : 'ยังไม่มีบิลที่คิดเรทได้';
+  $('c-price').textContent = liters > 0 ? f2(amount / liters) : '—';
+  $('c-km').textContent = km ? f0(km) : '—';
+  $('c-km-s').textContent = 'กม. · ' + f1(liters) + ' ลิตร';
+
+  drawRate(rows);
+  drawMonth(rows);
+  drawPrice(rows, months);
+  tableTrucks(rows);
+  tableLow(rows);
+}
+
+function emptyNote(el, msg) {
+  el.replaceChildren(Object.assign(document.createElement('p'), { className: 'note', textContent: msg }));
+}
+
+// ── กราฟ กม./ลิตร เทียบเรท (หนึ่งกราฟต่อหนึ่งคัน)
+function drawRate(rows) {
+  const host = $('ch-rate');
+  host.replaceChildren();
+  const list = TRUCKS.filter((t) => !P.plate || t.plate === P.plate);
+  if (!list.length) return emptyNote(host, 'ไม่มีรถที่ตรงกับตัวกรอง');
+
+  list.forEach((t) => {
+    const box = document.createElement('div');
+    box.className = 'sub-box';
+    const h = document.createElement('div');
+    h.className = 'sub-h';
+    h.textContent = t.plate + ' · เรทที่กำหนด ' + f2(t.target) + ' กม./ลิตร'
+      + (t.name ? ' · ' + t.name : '');
+    box.appendChild(h);
+    const cb = document.createElement('div');
+    cb.className = 'chart';
+    box.appendChild(cb);
+    host.appendChild(box);
+
+    const pts = rows.filter((r) => r.plate === t.plate && r.kmpl != null)
+                    .sort((a, b) => a.date < b.date ? -1 : 1);
+    if (!pts.length) return emptyNote(cb, 'ไม่มีบิลที่คำนวณ กม./ลิตร ได้ในช่วงที่กรอง');
+
+    const w = Math.max(cb.clientWidth || 0, 280);
+    const mL = 34, mR = 10, mT = 10, mB = 24, H = 180;
+    const tip = tipFor(cb);
+    const svg = d3.select(cb).append('svg').attr('viewBox', `0 0 ${w} ${H}`)
+      .attr('role','img').attr('aria-label', `กราฟอัตราสิ้นเปลืองของรถ ${t.plate} เทียบเรทที่กำหนด ${f2(t.target)} กิโลเมตรต่อลิตร`);
+
+    let dom = d3.extent(pts, (o) => new Date(o.date + 'T00:00:00Z'));
+    if (+dom[0] === +dom[1]) dom = [new Date(+dom[0] - 864e5), new Date(+dom[1] + 864e5)];
+    const x = d3.scaleUtc().domain(dom).range([mL, w - mR]);
+    let lo = d3.min(pts, (o) => o.kmpl), hi = d3.max(pts, (o) => o.kmpl);
+    if (t.target != null) { lo = Math.min(lo, t.target); hi = Math.max(hi, t.target); }
+    const pad = Math.max((hi - lo) * 0.12, 0.3);
+    const y = d3.scaleLinear().domain([lo - pad, hi + pad]).nice().range([H - mB, mT]);
+
+    svg.append('g').attr('transform', `translate(${mL},0)`)
+      .call(d3.axisLeft(y).ticks(4).tickFormat(d3.format('~r')).tickSize(-(w - mL - mR)))
+      .call((g) => g.selectAll('line').attr('stroke', 'var(--grid)'));
+    const span = (dom[1] - dom[0]) / 864e5;
+    const fmt = span > 400 ? d3.utcFormat('%Y') : span > 70 ? d3.utcFormat('%m/%y') : d3.utcFormat('%d/%m');
+    svg.append('g').attr('transform', `translate(0,${H - mB})`)
+      .call(d3.axisBottom(x).ticks(Math.max(2, Math.round((w - mL - mR) / 90))).tickFormat(fmt).tickSize(0));
+
+    if (pts.length > 1) {
+      svg.append('path').datum(pts).attr('fill','none')
+        .attr('stroke', colorOf(t.plate)).attr('stroke-width', 1.4).attr('opacity', .75)
+        .attr('d', d3.line().x((o) => x(new Date(o.date + 'T00:00:00Z'))).y((o) => y(o.kmpl)));
+    }
+    if (t.target != null) {
+      svg.append('line').attr('x1', mL).attr('x2', w - mR).attr('y1', y(t.target)).attr('y2', y(t.target))
+        .attr('stroke', 'var(--ref)').attr('stroke-width', 1.5).attr('stroke-dasharray', '5 4');
+    }
+    svg.append('g').selectAll('circle').data(pts).join('circle')
+      .attr('cx', (o) => x(new Date(o.date + 'T00:00:00Z')))
+      .attr('cy', (o) => y(o.kmpl))
+      .attr('r', pts.length > 40 ? 2.6 : 3.4)
+      .attr('fill', (o) => (o.diff != null && o.diff <= LOW) ? 'var(--bad)' : colorOf(t.plate))
+      .on('mouseenter mousemove touchstart', (ev, o) => {
+        tip.show(x(new Date(o.date + 'T00:00:00Z')), y(o.kmpl),
+          `${dLabel(o.date)} · บิล ${o.bill} · ${f2(o.kmpl)} กม./ลิตร · ส่วนต่าง ${sign(o.diff)}`);
+      })
+      .on('mouseleave touchend', tip.hide);
+  });
+}
+
+// ── แท่งซ้อน ค่าน้ำมันรายเดือน
+function drawMonth(rows) {
+  const el = $('ch-month');
+  el.replaceChildren();
+  $('leg').replaceChildren();
+  if (!rows.length) return emptyNote(el, 'ไม่มีบิลในช่วงที่กรอง');
+
+  const plates = TRUCKS.map((t) => t.plate).filter((p) => rows.some((r) => r.plate === p));
+  plates.forEach((p) => {
+    const s = document.createElement('span');
+    const sw = document.createElement('i');
+    sw.className = 'sw'; sw.style.background = colorOf(p);
+    const tx = document.createElement('span'); tx.textContent = p;
+    s.append(sw, tx); $('leg').appendChild(s);
+  });
+
+  const months = Array.from(new Set(rows.map((r) => r.date.slice(0,7)))).sort().slice(-24);
+  const idx = new Map(months.map((m) => [m, Object.assign({ m, total: 0 }, ...plates.map((p) => ({ [p]: 0 })))]));
+  rows.forEach((r) => {
+    const o = idx.get(r.date.slice(0,7));
+    if (!o) return;
+    o[r.plate] = (o[r.plate] || 0) + (r.amount || 0);
+    o.total += (r.amount || 0);
+  });
+  const data = months.map((m) => idx.get(m));
+
+  const w = Math.max(el.clientWidth || 0, 280);
+  const mL = 44, mR = 8, mT = 10, mB = 34;
+  const H = Math.max(210, Math.min(300, Math.round(w * .46)));
+  const tip = tipFor(el);
+  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${w} ${H}`)
+    .attr('role','img').attr('aria-label','แผนภูมิแท่งซ้อน ค่าน้ำมันรายเดือนของช่วงที่กรอง แยกตามทะเบียนรถ');
+
+  const x = d3.scaleBand().domain(months).range([mL, w - mR]).padding(.25);
+  const y = d3.scaleLinear().domain([0, d3.max(data, (d) => d.total) || 1]).nice().range([H - mB, mT]);
+
+  svg.append('g').attr('transform', `translate(${mL},0)`)
+    .call(d3.axisLeft(y).ticks(4).tickFormat(d3.format('~s')).tickSize(-(w - mL - mR)))
+    .call((g) => g.selectAll('line').attr('stroke', 'var(--grid)'));
+  const every = months.length > 14 ? 3 : months.length > 8 ? 2 : 1;
+  svg.append('g').attr('transform', `translate(0,${H - mB})`)
+    .call(d3.axisBottom(x).tickValues(months.filter((m, i) => (months.length - 1 - i) % every === 0))
+      .tickFormat(mLabel).tickSize(0))
+    .call((g) => g.selectAll('text').attr('transform','rotate(-40)').attr('text-anchor','end').attr('dx','-4').attr('dy','6'));
+
+  svg.append('g').selectAll('g').data(d3.stack().keys(plates)(data)).join('g')
+    .attr('fill', (s) => colorOf(s.key))
+    .selectAll('rect').data((s) => s.map((seg) => (seg.key = s.key, seg))).join('rect')
+    .attr('x', (d) => x(d.data.m)).attr('width', x.bandwidth())
+    .attr('y', (d) => y(d[1])).attr('height', (d) => Math.max(y(d[0]) - y(d[1]), 0))
+    .on('mouseenter mousemove touchstart', (ev, d) => {
+      tip.show(x(d.data.m) + x.bandwidth()/2, y(d[1]),
+        `${mFull(d.data.m)} · ${d.key} · ${baht(d[1]-d[0])} (รวม ${baht(d.data.total)})`);
+    })
+    .on('mouseleave touchend', tip.hide);
+}
+
+// ── ราคาต่อลิตร
+function drawPrice(rows, months) {
+  const el = $('ch-price');
+  el.replaceChildren();
+  const pts = rows.filter((r) => r.amount != null && r.liters)
+                  .map((r) => ({ date: r.date, p: r.amount / r.liters, plate: r.plate }));
+  if (!pts.length) return emptyNote(el, 'ไม่มีบิลในช่วงที่กรอง');
+
+  const w = Math.max(el.clientWidth || 0, 280);
+  const mL = 36, mR = 10, mT = 10, mB = 24;
+  const H = Math.max(200, Math.min(270, Math.round(w * .4)));
+  const tip = tipFor(el);
+  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${w} ${H}`)
+    .attr('role','img').attr('aria-label','กราฟราคาน้ำมันต่อลิตรที่เติมจริง แต่ละจุดคือหนึ่งบิล พร้อมเส้นค่าเฉลี่ยรายเดือน');
+
+  let dom = d3.extent(pts, (o) => new Date(o.date + 'T00:00:00Z'));
+  if (+dom[0] === +dom[1]) dom = [new Date(+dom[0] - 864e5), new Date(+dom[1] + 864e5)];
+  const x = d3.scaleUtc().domain(dom).range([mL, w - mR]);
+  const ext = d3.extent(pts, (o) => o.p);
+  const pad = Math.max((ext[1] - ext[0]) * .12, .4);
+  const y = d3.scaleLinear().domain([ext[0] - pad, ext[1] + pad]).nice().range([H - mB, mT]);
+
+  svg.append('g').attr('transform', `translate(${mL},0)`)
+    .call(d3.axisLeft(y).ticks(4).tickFormat(d3.format(',.0f')).tickSize(-(w - mL - mR)))
+    .call((g) => g.selectAll('line').attr('stroke', 'var(--grid)'));
+  const span = (dom[1] - dom[0]) / 864e5;
+  const fmt = span > 400 ? d3.utcFormat('%Y') : span > 70 ? d3.utcFormat('%m/%y') : d3.utcFormat('%d/%m');
+  svg.append('g').attr('transform', `translate(0,${H - mB})`)
+    .call(d3.axisBottom(x).ticks(Math.max(2, Math.round((w - mL - mR) / 90))).tickFormat(fmt).tickSize(0));
+
+  svg.append('g').selectAll('circle').data(pts).join('circle')
+    .attr('cx', (o) => x(new Date(o.date + 'T00:00:00Z')))
+    .attr('cy', (o) => y(o.p))
+    .attr('r', pts.length > 40 ? 2.6 : 3.4)
+    .attr('fill', 'var(--dot)')
+    .on('mouseenter mousemove touchstart', (ev, o) => {
+      tip.show(x(new Date(o.date + 'T00:00:00Z')), y(o.p),
+        `${dLabel(o.date)} · ${o.plate} · ${f2(o.p)} บาท/ลิตร`);
+    })
+    .on('mouseleave touchend', tip.hide);
+
+  const mr = months.map((m) => {
+    const inM = rows.filter((r) => r.date.slice(0,7) === m);
+    const a = d3.sum(inM, (r) => r.amount || 0), b = d3.sum(inM, (r) => r.liters || 0);
+    return b > 0 ? { m, p: a / b } : null;
+  }).filter(Boolean);
+  if (mr.length > 1) {
+    svg.append('path').datum(mr).attr('fill','none')
+      .attr('stroke', 'var(--c1)').attr('stroke-width', 2)
+      .attr('d', d3.line().x((r) => x(new Date(r.m + '-15T00:00:00Z'))).y((r) => y(r.p)));
+  }
+}
+
+// ── ตารางสรุปรายคัน
+function tableTrucks(rows) {
+  const head = ['ทะเบียน','บิล','ลิตร','กม.','กม./ลิตร','เรทที่กำหนด','บิลเรทต่ำ','บาท/กม.','ค่าน้ำมัน'];
+  const body = TRUCKS.filter((t) => rows.some((r) => r.plate === t.plate)).map((t) => {
+    const rs = rows.filter((r) => r.plate === t.plate);
+    const wd = rs.filter((r) => r.dist != null && r.dist > 0);
+    const km = d3.sum(wd, (r) => r.dist);
+    const litForKm = d3.sum(wd, (r) => r.liters || 0);
+    const amtForKm = d3.sum(wd, (r) => r.amount || 0);
+    const hd = rs.filter((r) => r.diff != null);
+    const lw = hd.filter((r) => r.diff <= LOW).length;
+    const kmpl = litForKm > 0 ? km / litForKm : null;
+    return [
+      [t.plate, ''],
+      [f0(rs.length), ''],
+      [f1(d3.sum(rs, (r) => r.liters || 0)), ''],
+      [f0(km), ''],
+      [f2(kmpl), (kmpl != null && t.target != null && kmpl < t.target) ? 'bad' : ''],
+      [f2(t.target), ''],
+      [`${lw} / ${hd.length}`, ''],
+      [km > 0 ? f2(amtForKm / km) : '—', ''],
+      [baht(d3.sum(rs, (r) => r.amount || 0)), '']
+    ];
+  });
+  fillTable($('t-trucks'), head, body, 'ไม่มีบิลในช่วงที่กรอง');
+}
+
+// ── ตารางบิลเรทต่ำ
+function tableLow(rows) {
+  const head = ['วันที่','ทะเบียน','เลขที่บิล','ระยะทาง','ลิตร','กม./ลิตร','ส่วนต่าง'];
+  const body = rows.filter((r) => r.diff != null && r.diff <= LOW)
+    .sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 20)
+    .map((r) => [
+      [dLabel(r.date), ''], [r.plate, ''], [r.bill, ''],
+      [f0(r.dist), ''], [f2(r.liters), ''], [f2(r.kmpl), ''], [sign(r.diff), 'bad']
+    ]);
+  fillTable($('t-low'), head, body, 'ไม่มีบิลที่เรทต่ำในช่วงที่กรอง');
+}
+
+function fillTable(table, head, body, emptyMsg) {
+  table.replaceChildren();
+  const thead = table.appendChild(document.createElement('thead'));
+  const hr = thead.appendChild(document.createElement('tr'));
+  head.forEach((h) => { const th = document.createElement('th'); th.textContent = h; hr.appendChild(th); });
+  const tb = table.appendChild(document.createElement('tbody'));
+  if (!body.length) {
+    const tr = tb.appendChild(document.createElement('tr'));
+    const td = tr.appendChild(document.createElement('td'));
+    td.colSpan = head.length; td.style.color = 'var(--muted)'; td.style.textAlign = 'left';
+    td.textContent = emptyMsg;
+    return;
+  }
+  body.forEach((cells) => {
+    const tr = tb.appendChild(document.createElement('tr'));
+    cells.forEach(([v, cls]) => {
+      const td = document.createElement('td');
+      td.textContent = v;
+      if (cls) td.className = cls;
+      tr.appendChild(td);
+    });
+  });
+}
+
+let rt;
+window.addEventListener('resize', () => {
+  clearTimeout(rt);
+  rt = setTimeout(() => { if (!$('app').classList.contains('hide')) render(); }, 180);
+});
+$('reload').onclick = load;
+load();
+</script>
+</body>
+</html>
