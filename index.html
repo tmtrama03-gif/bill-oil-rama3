@@ -232,7 +232,10 @@ async function enter(key) {
     $('gate').classList.add('hide');
     $('app').classList.remove('hide');
   } catch (e) {
+    try { localStorage.removeItem('fuelkey'); } catch (e2) {}
     show($('gate-msg'), e.message || String(e), false);
+    $('pc').value = '';
+    $('pc').focus();
   } finally {
     $('pc-go').disabled = false;
     $('pc-go').textContent = 'เข้าใช้งาน';
